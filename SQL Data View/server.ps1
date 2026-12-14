@@ -111,6 +111,65 @@ public static class SdvJson
     }
 
     // Komutu calistirir, sonucu {"columns":[...],"rows":[[...]],"rowCount":n,"elapsedMs":n} olarak dondurur.
+    // PowerShell'in PSObject sarmalayicisini (referans eklemeden, yansima ile) acar
+    static object Unwrap(object o)
+    {
+        while (o != null && o.GetType().FullName == "System.Management.Automation.PSObject")
+        {
+            object b = o.GetType().GetProperty("BaseObject").GetValue(o, null);
+            if (ReferenceEquals(b, o)) break;
+            o = b;
+        }
+        return o;
+    }
+
+    // Sozluk / liste / basit degerlerden JSON uretir (ayar dosyasi ve API yanitlari icin)
+    public static string Serialize(object o)
+    {
+        var sb = new StringBuilder();
+        WriteAny(sb, o, 0);
+        return sb.ToString();
+    }
+
+    static void WriteAny(StringBuilder sb, object o, int depth)
+    {
+        o = Unwrap(o);
+        if (depth > 32 || o == null || o is DBNull) { sb.Append("null"); return; }
+        if (o is string || o is byte[]) { WriteValue(sb, o); return; }
+        var dict = o as System.Collections.IDictionary;
+        if (dict != null)
+        {
+            sb.Append('{');
+            bool first = true;
+            System.Collections.IDictionaryEnumerator en = dict.GetEnumerator();
+            while (en.MoveNext())
+            {
+                if (!first) sb.Append(',');
+                first = false;
+                WriteStr(sb, Convert.ToString(Unwrap(en.Key), CultureInfo.InvariantCulture));
+                sb.Append(':');
+                WriteAny(sb, en.Value, depth + 1);
+            }
+            sb.Append('}');
+            return;
+        }
+        var list = o as System.Collections.IEnumerable;
+        if (list != null)
+        {
+            sb.Append('[');
+            bool first = true;
+            foreach (object x in list)
+            {
+                if (!first) sb.Append(',');
+                first = false;
+                WriteAny(sb, x, depth + 1);
+            }
+            sb.Append(']');
+            return;
+        }
+        WriteValue(sb, o);
+    }
+
     public static string Query(SqlCommand cmd)
     {
         var sw = Stopwatch.StartNew();
@@ -215,7 +274,7 @@ function Load-Config {
 }
 
 function Save-Config($cfg) {
-    $json = $Ser.Serialize($cfg)
+    $json = [SdvJson]::Serialize($cfg)
     $tmp = $ConfigPath + '.tmp'
     [IO.File]::WriteAllText($tmp, $json, (New-Object Text.UTF8Encoding($false)))
     Move-Item -LiteralPath $tmp -Destination $ConfigPath -Force
@@ -239,7 +298,7 @@ function Get-PublicConnections($cfg) {
     $out = New-Dict
     $out['connections'] = $list
     $out['last'] = Get-Field $cfg 'last' ''
-    return $Ser.Serialize($out)
+    return [SdvJson]::Serialize($out)
 }
 
 # --- SQL baglantisi (her istekte yeni, havuzsuz; ApplicationIntent=ReadOnly) ---
@@ -248,30 +307,32 @@ function Open-Sql($conn, [string]$database) {
     if (-not $server.Trim()) { throw 'Sunucu adi bos olamaz (ornek: .\WINCC veya PCADI\WINCC).' }
 
     $b = New-Object System.Data.SqlClient.SqlConnectionStringBuilder
-    $b.DataSource = $server.Trim()
-    if ($database) { $b.InitialCatalog = $database }
-    $b.ApplicationName = 'SQL Data View (salt okunur)'
-    $b.ApplicationIntent = [System.Data.SqlClient.ApplicationIntent]::ReadOnly
-    $b.ConnectTimeout = [int](Get-Field $conn 'connectTimeout' 15)
-    $b.TrustServerCertificate = $true
-    $b.Pooling = $false
+    # Not: PowerShell bu nesnede $b.Ozellik = ... atamasini sozluk anahtari sanir;
+    # bu yuzden SQL'in gercek anahtar adlari indeksleyiciyle verilir.
+    $b['Data Source'] = $server.Trim()
+    if ($database) { $b['Initial Catalog'] = [string]$database }
+    $b['Application Name'] = 'SQL Data View (salt okunur)'
+    $b['ApplicationIntent'] = 'ReadOnly'
+    $b['Connect Timeout'] = [int](Get-Field $conn 'connectTimeout' 15)
+    $b['TrustServerCertificate'] = $true
+    $b['Pooling'] = $false
 
     if ((Get-Field $conn 'auth' 'windows') -eq 'sql') {
-        $b.IntegratedSecurity = $false
-        $b.UserID = [string](Get-Field $conn 'user' '')
+        $b['Integrated Security'] = $false
+        $b['User ID'] = [string](Get-Field $conn 'user' '')
         $pw = [string](Get-Field $conn 'password' '')
         if (-not $pw) {
             $saved = Find-Connection (Load-Config) ([string](Get-Field $conn 'name' ''))
             $enc = [string](Get-Field $saved 'passwordEnc' '')
             if ($enc) { $pw = Unprotect-Text $enc }
         }
-        $b.Password = $pw
+        $b['Password'] = [string]$pw
     }
     else {
-        $b.IntegratedSecurity = $true
+        $b['Integrated Security'] = $true
     }
 
-    $sql = New-Object System.Data.SqlClient.SqlConnection $b.ConnectionString
+    $sql = New-Object System.Data.SqlClient.SqlConnection ($b.ToString())
     $sql.Open()
 
     # Okumalar WinCC runtime'inin yazdigi tablolari kilitlemesin
