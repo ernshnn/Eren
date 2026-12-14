@@ -19,7 +19,7 @@ Add-Type -AssemblyName System.Security
 # ---------------------------------------------------------------------------
 # Hizli JSON yazici (buyuk tablolar icin C#; Add-Type .NET icindeki derleyiciyi kullanir)
 # ---------------------------------------------------------------------------
-Add-Type -ReferencedAssemblies System.Data -TypeDefinition @'
+Add-Type -ReferencedAssemblies System.Data, System.Xml -TypeDefinition @'
 using System;
 using System.Text;
 using System.Data;
@@ -51,7 +51,7 @@ public static class SdvJson
                 case '\t': sb.Append("\\t"); break;
                 case '<': sb.Append("\\u003c"); break;
                 default:
-                    if (c < 0x20 || c == ' ' || c == ' ')
+                    if (c < 0x20 || c == (char)0x2028 || c == (char)0x2029)
                         sb.Append("\\u").Append(((int)c).ToString("x4"));
                     else
                         sb.Append(c);
