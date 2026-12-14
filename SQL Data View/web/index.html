@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQL Data View</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">SQL Data View <span class="badge ro" title="Uygulama yalnızca SELECT sorgusu çalıştırır">Salt okunur</span></div>
+  <div id="status" class="status">Bağlı değil</div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <section class="panel">
+      <h2>Bağlantı</h2>
+      <div class="row">
+        <select id="savedSelect" title="Kayıtlı bağlantılar"></select>
+        <button id="btnNew" class="ghost" title="Yeni bağlantı">Yeni</button>
+        <button id="btnDelete" class="ghost danger" title="Kayıtlı bağlantıyı sil">Sil</button>
+      </div>
+      <label>Bağlantı adı<input id="fName" placeholder="ör. WinCC Hat 1"></label>
+      <label>Sunucu \ Instance<input id="fServer" placeholder=".\WINCC" spellcheck="false"></label>
+      <label>Kimlik doğrulama
+        <select id="fAuth">
+          <option value="windows">Windows kimlik doğrulaması</option>
+          <option value="sql">SQL Server kullanıcısı</option>
+        </select>
+      </label>
+      <div id="sqlAuthFields">
+        <label>Kullanıcı<input id="fUser" autocomplete="off" spellcheck="false"></label>
+        <label>Şifre<input id="fPassword" type="password" autocomplete="new-password"></label>
+      </div>
+      <details class="adv">
+        <summary>Gelişmiş</summary>
+        <label>Bağlantı zaman aşımı (sn)<input id="fConnTimeout" type="number" min="1" value="15"></label>
+        <label>Sorgu zaman aşımı (sn)<input id="fQueryTimeout" type="number" min="1" value="120"></label>
+      </details>
+      <div class="row">
+        <button id="btnTest">Bağlantıyı test et</button>
+        <button id="btnSave" class="primary">Kaydet</button>
+      </div>
+      <div id="connMsg" class="msg"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Veritabanı</h2>
+      <div class="row">
+        <select id="dbSelect"><option value="">— önce bağlanın —</option></select>
+        <button id="btnDbRefresh" class="ghost" title="Veritabanlarını yenile">↻</button>
+      </div>
+      <label class="check"><input type="checkbox" id="showSystemDb"> Sistem veritabanlarını göster</label>
+    </section>
+
+    <section class="panel grow">
+      <h2>Tablolar <span id="tableCount" class="muted"></span></h2>
+      <input id="tableFilter" placeholder="Tablo ara…" spellcheck="false">
+      <label class="check"><input type="checkbox" id="onlySelected"> Yalnızca seçilenler</label>
+      <ul id="tableList" class="tablelist"></ul>
+    </section>
+  </aside>
+
+  <main class="main">
+    <div class="tabs" id="tabs"><span class="muted">Soldan tablo seçin (kutucuk). Seçimler bağlantıyla birlikte kaydedilir.</span></div>
+
+    <div class="toolbar">
+      <button id="btnRead" class="primary" disabled>Tablo oku</button>
+      <label class="check live"><input type="checkbox" id="liveToggle"> Canlı</label>
+      <label class="inline">her <input id="liveSeconds" type="number" min="1" value="5"> sn</label>
+      <span class="sep"></span>
+      <input id="dataFilter" placeholder="Sonuçlarda ara…" spellcheck="false">
+      <label class="inline">Sayfa
+        <select id="pageSize">
+          <option>100</option><option selected>500</option><option>1000</option><option>5000</option><option value="0">Tümü</option>
+        </select>
+      </label>
+      <button id="btnCsv" class="ghost" disabled>CSV indir</button>
+    </div>
+
+    <div class="info" id="info"></div>
+    <div class="gridwrap" id="gridwrap"><div class="empty">Henüz veri yok.</div></div>
+    <div class="pager" id="pager"></div>
+  </main>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
